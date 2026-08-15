@@ -652,6 +652,41 @@ body {
   color: var(--on-surface-muted);
 }
 
+/* X close button: compact, round, icon-only (replaces the old "Chiudi"). */
+.btn.icon-close {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--on-surface-muted);
+  border-radius: var(--r-full);
+}
+.btn.icon-close:hover {
+  background: var(--surface-3);
+  color: var(--on-surface-strong);
+}
+
+/* Auto-save indicator shown where the old "Salva" button used to be. */
+.save-status {
+  align-self: center;
+  margin-right: 4px;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  color: var(--on-surface-muted);
+  white-space: nowrap;
+  transition: color 0.2s var(--ease);
+}
+.save-status.saved {
+  color: var(--primary);
+}
+.save-status.error {
+  color: var(--danger);
+}
+
 .modal .book-title-input {
   width: 100% !important;
   border: none !important;
@@ -663,6 +698,17 @@ body {
   color: var(--on-surface-strong) !important;
   margin-bottom: 2px !important;
   letter-spacing: -0.01em !important;
+  /* Rendered as a <textarea> so long titles wrap onto multiple lines
+     (an <input> would clip them on a single line). Auto-grows via JS. */
+  display: block !important;
+  resize: none !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  line-height: 1.2 !important;
+  min-height: 0 !important;
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
 }
 .modal input[placeholder="Titolo del libro"] {
   width: 100% !important;
@@ -773,7 +819,7 @@ body {
 }
 .section .item {
   position: relative;
-  padding: 10px 32px 10px 14px;
+  padding: 10px 60px 10px 14px;
   margin-bottom: 8px;
   background: var(--surface-3);
   border-radius: var(--r-sm);
@@ -785,23 +831,78 @@ body {
 .section .quote {
   font-style: italic;
 }
-.section .item .remove {
+.section .item .item-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+.section .item .item-actions {
   position: absolute;
   top: 6px;
-  right: 8px;
+  right: 6px;
+  display: flex;
+  gap: 2px;
+}
+.section .item .edit,
+.section .item .remove {
   background: transparent;
   border: none;
   color: var(--on-surface-faint);
   cursor: pointer;
-  font-size: 18px;
   line-height: 1;
   padding: 4px 6px;
   border-radius: var(--r-full);
   transition: background 0.15s var(--ease), color 0.15s var(--ease);
 }
+.section .item .remove {
+  font-size: 18px;
+}
+.section .item .edit {
+  font-size: 15px;
+}
+.section .item .edit:hover {
+  background: rgba(224, 179, 105, 0.15);
+  color: var(--primary);
+}
 .section .item .remove:hover {
   background: rgba(229, 115, 115, 0.15);
   color: var(--danger);
+}
+
+/* Inline edit mode for an existing entry (pencil → textarea + Salva/Annulla) */
+.section .item.editing {
+  padding: 12px 14px;
+  border-left-color: var(--primary-hover);
+}
+.section .item.editing .item-edit {
+  width: 100%;
+  min-height: 72px;
+  margin: 0 0 10px;
+  resize: vertical;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 10px 12px;
+  color: var(--on-surface);
+  background: var(--surface-1);
+  border: 1px solid var(--primary);
+  border-radius: var(--r-sm);
+}
+.section .item.editing.quote .item-edit {
+  font-style: italic;
+}
+.section .item.editing .item-edit:focus {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(224, 179, 105, 0.2);
+}
+.section .item .item-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.btn.small {
+  font-size: 12px;
+  padding: 6px 14px;
 }
 .section textarea {
   width: 100%;
@@ -873,4 +974,139 @@ body {
   .books-row > .book .rating {
     font-size: 12px;
   }
+}
+
+/* ── Condivisione ─────────────────────────────────────────────────────── */
+.share-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: var(--surface-elev);
+  border: 1px solid var(--primary);
+  border-radius: var(--r-sm);
+}
+.share-bar .share-hint {
+  flex: 1;
+  font-size: 14px;
+  color: var(--on-surface-muted);
+}
+.share-bar .btn[disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.share-link-input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--on-surface-divider);
+  border-radius: var(--r-sm);
+  color: var(--primary);
+  font-size: 13px;
+}
+.section .item.selectable {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  border-left-color: var(--on-surface-divider);
+}
+.section .item.selectable.selected {
+  border-left-color: var(--primary);
+  background: var(--surface-elev);
+}
+.share-check {
+  margin-top: 3px;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* ── Pagina pubblica ?share=<id> ──────────────────────────────────────── */
+.share-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 20px;
+  background: var(--bg);
+}
+.share-loading {
+  color: var(--on-surface-muted);
+  margin-top: 80px;
+}
+.share-card {
+  width: 100%;
+  max-width: 680px;
+  background: var(--surface-1);
+  border: 1px solid var(--on-surface-divider);
+  border-radius: var(--r-md, 14px);
+  padding: 36px 32px;
+}
+.share-card .share-kicker {
+  margin: 0 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.share-card h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.2;
+  color: var(--on-surface-strong);
+}
+.share-card .share-author {
+  margin: 8px 0 0;
+  font-size: 15px;
+  color: var(--on-surface-muted);
+}
+.share-section {
+  margin-top: 30px;
+}
+.share-section h2 {
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--on-surface-muted);
+  font-weight: 600;
+  margin: 0 0 12px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--on-surface-divider);
+}
+.share-quote {
+  margin: 0 0 10px;
+  padding: 12px 16px;
+  background: var(--surface-3);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--r-sm, 8px);
+  font-style: italic;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--on-surface);
+  white-space: pre-wrap;
+}
+.share-concept {
+  margin: 0 0 10px;
+  padding: 12px 16px;
+  background: var(--surface-3);
+  border-left: 3px solid var(--secondary);
+  border-radius: var(--r-sm, 8px);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--on-surface);
+  white-space: pre-wrap;
+}
+.share-empty {
+  color: var(--on-surface-muted);
 }

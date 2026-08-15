@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Shelf from "./components/Shelf.jsx";
 import BookDetail from "./components/BookDetail.jsx";
+import SharePage from "./components/SharePage.jsx";
 import {
   fetchAllBooks,
   saveBook,
@@ -49,6 +50,15 @@ function yearStats(books) {
 }
 
 export default function App() {
+  // Pagina pubblica di condivisione: ?share=<id> mostra solo frasi/concetti
+  // condivisi, senza caricare la libreria.
+  const shareId = new URLSearchParams(window.location.search).get("share");
+  if (shareId) return <SharePage id={shareId} />;
+
+  return <Library />;
+}
+
+function Library() {
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -116,6 +126,9 @@ export default function App() {
     };
   }, [books]);
 
+  // Persist a book and refresh the list. This is called automatically by the
+  // detail view (auto-save) on every edit, so it must NOT close the modal —
+  // closing is handled separately by onClose.
   async function handleSave(book) {
     if (!book.id) book.id = `book-${Date.now()}`;
     const saved = await saveBook(book);
@@ -128,7 +141,7 @@ export default function App() {
       }
       return [...bs, saved];
     });
-    setSelected(null);
+    return saved;
   }
 
   async function handleDelete(book) {

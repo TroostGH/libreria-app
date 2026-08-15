@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import StarRating from "./StarRating.jsx";
 import { deriveStatusAndYear, deriveYearOnly } from "../lib/books.js";
+import { createShare, shareUrl } from "../lib/share.js";
 
 const STATUSES = [
   { v: "toread", l: "Da leggere" },
@@ -14,15 +15,103 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
   const [newQuote, setNewQuote] = useState("");
   const [newConcept, setNewConcept] = useState("");
   const [newNozione, setNewNozione] = useState("");
+  // Auto-save status shown where the old "Salva" button used to be.
+  const [saveState, setSaveState] = useState("idle"); // idle | saving | saved | error
+  const titleRef = useRef(null);
+
+  // ── Condivisione ─────────────────────────────────────────────────────────
+  // Un clic su "Condividi" salva subito uno snapshot con TUTTE le frasi e i
+  // concetti su Firestore, mostra il link pubblico (?share=<id>) e lo copia.
+  const [shareLink, setShareLink] = useState(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  // La sezione "Nozioni" resta solo per i libri che ne hanno già:
+  // i libri nuovi hanno solo Frasi e Concetti.
+  const showNozioni = (book.nozioni || []).length > 0;
+
+  // Refs holding the latest values so debounced timers and event handlers
+  // never read stale state.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const pendingRef = useRef({ newQuote, newConcept, newNozione });
+  pendingRef.current = { newQuote, newConcept, newNozione };
+  const timerRef = useRef(null);
+  const dirtyRef = useRef(false);
+  const firstRef = useRef(true);
+  const requestCloseRef = useRef(null);
 
   useEffect(() => {
-    // Esc to close
+    // Esc closes the modal (auto-saving any pending edits first).
     const onKey = (e) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") requestCloseRef.current?.();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
+
+  // Auto-grow the title field so long titles wrap onto multiple lines
+  // instead of being clipped on a single line.
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft.title]);
+
+  // ── Auto-save ──────────────────────────────────────────────────────────
+  // Every change to the book persists automatically (debounced 600ms), so
+  // there is no "Salva" button anymore. The very first render is skipped, so
+  // simply opening a book — or opening the empty "add" form — writes nothing
+  // until you actually edit something.
+  useEffect(() => {
+    if (firstRef.current) {
+      firstRef.current = false;
+      return;
+    }
+    dirtyRef.current = true;
+    setSaveState("saving");
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(async () => {
+      try {
+        await onSave(draftRef.current);
+        dirtyRef.current = false;
+        setSaveState("saved");
+      } catch (e) {
+        console.error("Auto-save fallito:", e);
+        setSaveState("error");
+      } finally {
+        timerRef.current = null;
+      }
+    }, 600);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [draft]);
+
+  // Close the modal, flushing any pending change immediately and committing
+  // text still sitting in the "Aggiungi…" fields so nothing typed is lost.
+  function requestClose() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    let next = { ...draftRef.current };
+    let changed = dirtyRef.current;
+    const commit = (field, value) => {
+      const v = (value || "").trim();
+      if (!v) return;
+      next = { ...next, [field]: [...(next[field] || []), v] };
+      changed = true;
+    };
+    commit("quotes", pendingRef.current.newQuote);
+    commit("concepts", pendingRef.current.newConcept);
+    commit("nozioni", pendingRef.current.newNozione);
+    if (changed) onSave(next);
+    dirtyRef.current = false;
+    onClose();
+  }
+  requestCloseRef.current = requestClose;
 
   function update(patch) {
     setDraft((d) => ({ ...d, ...patch }));
@@ -31,10 +120,6 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
   // When dates change, recompute status+year live (preserving "abandoned").
   function updateDates(patch) {
     setDraft((d) => deriveStatusAndYear({ ...d, ...patch }));
-  }
-
-  function save() {
-    onSave(draft);
   }
 
   function pushTo(field, value, setter) {
@@ -50,27 +135,96 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
     update({ [field]: next });
   }
 
+  // Replace the text of an existing entry (frase / concetto / nozione) in place.
+  function updateAt(field, idx, value) {
+    const next = [...(draft[field] || [])];
+    next[idx] = value;
+    update({ [field]: next });
+  }
+
+  // ── Helpers condivisione ─────────────────────────────────────────────────
+  async function copyLink(url) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2500);
+    } catch {
+      // clipboard non disponibile: il link resta visibile, si copia a mano
+    }
+  }
+
+  async function handleShare() {
+    const quotes = draft.quotes || [];
+    const concepts = draft.concepts || [];
+    if (quotes.length + concepts.length === 0) {
+      alert("Non c'è niente da condividere: aggiungi prima frasi o concetti.");
+      return;
+    }
+    setShareBusy(true);
+    try {
+      const id = await createShare({
+        title: draft.title,
+        author: draft.author,
+        quotes,
+        concepts,
+      });
+      const url = shareUrl(id);
+      setShareLink(url);
+      copyLink(url);
+    } catch (e) {
+      console.error("Condivisione fallita:", e);
+      alert("Condivisione fallita: " + (e.message || e));
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={requestClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="topbar">
           <div>{draft.year ? `SCAFFALE ${draft.year}` : "DA LEGGERE"}</div>
           <div className="actions">
-            <button className="btn primary" onClick={save}>
-              Salva
+            <span
+              className={`save-status ${saveState}`}
+              role="status"
+              aria-live="polite"
+            >
+              {saveState === "saving"
+                ? "Salvataggio…"
+                : saveState === "error"
+                ? "Errore di salvataggio"
+                : saveState === "saved"
+                ? "Salvato ✓"
+                : "Salvataggio automatico"}
+            </span>
+            <button
+              className="btn"
+              onClick={handleShare}
+              disabled={shareBusy}
+              title="Crea un link pubblico con tutte le frasi e i concetti"
+            >
+              {shareBusy ? "Creo il link…" : "Condividi"}
             </button>
             <button className="btn danger" onClick={() => onDelete(draft)}>
               Elimina
             </button>
-            <button className="btn ghost" onClick={onClose}>
-              Chiudi
+            <button
+              className="btn icon-close"
+              onClick={requestClose}
+              aria-label="Chiudi"
+              title="Chiudi"
+            >
+              ×
             </button>
           </div>
         </div>
 
-        <input
+        <textarea
+          ref={titleRef}
           className="book-title-input"
           placeholder="Titolo del libro"
+          rows={1}
           value={draft.title || ""}
           onChange={(e) => update({ title: e.target.value })}
         />
@@ -166,6 +320,29 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
           </div>
         </div>
 
+        {/* BARRA CONDIVISIONE (appare dopo il clic su "Condividi") */}
+        {shareLink && (
+          <div className="share-bar">
+            <input
+              className="share-link-input"
+              readOnly
+              value={shareLink}
+              onFocus={(e) => e.target.select()}
+            />
+            <button className="btn primary" onClick={() => copyLink(shareLink)}>
+              {shareCopied ? "Copiato ✓" : "Copia link"}
+            </button>
+            <button
+              className="btn icon-close"
+              onClick={() => setShareLink(null)}
+              aria-label="Nascondi link"
+              title="Nascondi link"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
         {/* QUOTES */}
         <div className="section">
           <h3>Frasi migliori ({(draft.quotes || []).length})</h3>
@@ -173,12 +350,13 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
             <p className="empty">Nessuna frase ancora. Aggiungi le tue preferite qui sotto.</p>
           )}
           {(draft.quotes || []).map((q, i) => (
-            <div key={i} className="item quote">
-              {q}
-              <button className="remove" onClick={() => removeAt("quotes", i)}>
-                ×
-              </button>
-            </div>
+            <EditableEntry
+              key={i}
+              value={q}
+              quote
+              onSave={(v) => updateAt("quotes", i, v)}
+              onRemove={() => removeAt("quotes", i)}
+            />
           ))}
           <textarea
             placeholder="Aggiungi una frase…"
@@ -202,12 +380,12 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
             <p className="empty">Annota qui i concetti chiave del libro.</p>
           )}
           {(draft.concepts || []).map((q, i) => (
-            <div key={i} className="item">
-              {q}
-              <button className="remove" onClick={() => removeAt("concepts", i)}>
-                ×
-              </button>
-            </div>
+            <EditableEntry
+              key={i}
+              value={q}
+              onSave={(v) => updateAt("concepts", i, v)}
+              onRemove={() => removeAt("concepts", i)}
+            />
           ))}
           <textarea
             placeholder="Aggiungi un concetto…"
@@ -224,34 +402,33 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
           </div>
         </div>
 
-        {/* NOZIONI */}
-        <div className="section">
-          <h3>Nozioni principali ({(draft.nozioni || []).length})</h3>
-          {(draft.nozioni || []).length === 0 && (
-            <p className="empty">Le nozioni più importanti, una per riga.</p>
-          )}
-          {(draft.nozioni || []).map((q, i) => (
-            <div key={i} className="item">
-              {q}
-              <button className="remove" onClick={() => removeAt("nozioni", i)}>
-                ×
+        {/* NOZIONI — solo per i libri che ne hanno già (i nuovi non la mostrano) */}
+        {showNozioni && (
+          <div className="section">
+            <h3>Nozioni principali ({(draft.nozioni || []).length})</h3>
+            {(draft.nozioni || []).map((q, i) => (
+              <EditableEntry
+                key={i}
+                value={q}
+                onSave={(v) => updateAt("nozioni", i, v)}
+                onRemove={() => removeAt("nozioni", i)}
+              />
+            ))}
+            <textarea
+              placeholder="Aggiungi una nozione…"
+              value={newNozione}
+              onChange={(e) => setNewNozione(e.target.value)}
+            />
+            <div className="add-row">
+              <button
+                className="btn"
+                onClick={() => pushTo("nozioni", newNozione, setNewNozione)}
+              >
+                + Aggiungi nozione
               </button>
             </div>
-          ))}
-          <textarea
-            placeholder="Aggiungi una nozione…"
-            value={newNozione}
-            onChange={(e) => setNewNozione(e.target.value)}
-          />
-          <div className="add-row">
-            <button
-              className="btn"
-              onClick={() => pushTo("nozioni", newNozione, setNewNozione)}
-            >
-              + Aggiungi nozione
-            </button>
           </div>
-        </div>
+        )}
 
         {/* GIUDIZIO */}
         <div className="section">
@@ -263,12 +440,85 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
             onChange={(e) => update({ giudizio: e.target.value })}
           />
         </div>
+      </div>
+    </div>
+  );
+}
 
-        <div className="modal-footer">
-          <button className="btn primary" onClick={save}>
-            Salva modifiche
+// A single entry (frase / concetto / nozione). Shows the text with a pencil
+// (modifica) and × (elimina) button; the pencil swaps it into an inline
+// textarea with Salva / Annulla so existing entries can be edited, not just
+// deleted and retyped.
+function EditableEntry({ value, quote, onSave, onRemove }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value);
+
+  // Re-sync if the underlying value changes from outside (e.g. after a
+  // sibling entry is removed and the list re-indexes).
+  useEffect(() => {
+    setText(value);
+  }, [value]);
+
+  function commit() {
+    const v = text.trim();
+    if (!v) return; // never save an empty entry
+    onSave(v);
+    setEditing(false);
+  }
+
+  function cancel() {
+    setText(value);
+    setEditing(false);
+  }
+
+  if (editing) {
+    return (
+      <div className={`item${quote ? " quote" : ""} editing`}>
+        <textarea
+          className="item-edit"
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) commit();
+            if (e.key === "Escape") {
+              e.stopPropagation(); // cancel the edit, don't close the modal
+              cancel();
+            }
+          }}
+        />
+        <div className="item-edit-actions">
+          <button className="btn small primary" onClick={commit}>
+            Salva
+          </button>
+          <button className="btn small ghost" onClick={cancel}>
+            Annulla
           </button>
         </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`item${quote ? " quote" : ""}`}>
+      <span className="item-text">{value}</span>
+      <div className="item-actions">
+        <button
+          className="edit"
+          title="Modifica"
+          aria-label="Modifica"
+          onClick={() => setEditing(true)}
+        >
+          ✎
+        </button>
+        <button
+          className="remove"
+          title="Elimina"
+          aria-label="Elimina"
+          onClick={onRemove}
+        >
+          ×
+        </button>
       </div>
     </div>
   );

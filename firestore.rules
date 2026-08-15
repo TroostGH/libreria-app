@@ -8,5 +8,11 @@ service cloud.firestore {
     match /books/{bookId} {
       allow read, write: if true;
     }
+    // Snapshot condivisi (link pubblici ?share=<id>): chiunque col link può
+    // leggerli; si possono creare ma non modificare o cancellare da web.
+    match /shares/{shareId} {
+      allow read, create: if true;
+      allow update, delete: if false;
+    }
   }
 }
