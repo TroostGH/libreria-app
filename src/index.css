@@ -587,11 +587,16 @@ body {
   padding: 32px 12px;
   z-index: 50;
   overflow-y: auto;
+  overflow-x: hidden;
 }
 .modal {
   background: var(--surface-2);
   color: var(--on-surface);
   width: min(820px, 100%);
+  /* Flex items default to min-width:auto: without these the modal could grow
+     past the viewport if a child (es. la topbar) non entrava in larghezza. */
+  max-width: 100%;
+  min-width: 0;
   border-radius: var(--r-lg);
   box-shadow: var(--elev-5);
   padding: 24px 28px 28px;
@@ -600,8 +605,10 @@ body {
 
 .modal .topbar {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 8px 12px;
   border-bottom: 1px solid var(--on-surface-divider);
   padding-bottom: 12px;
   margin-bottom: 16px;
@@ -611,10 +618,15 @@ body {
   color: var(--primary) !important;
   letter-spacing: 0.1em !important;
   font-weight: 600 !important;
+  white-space: nowrap;
 }
 .modal .topbar .actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+  min-width: 0;
 }
 
 .btn {
@@ -945,6 +957,27 @@ body {
   .modal {
     padding: 18px 16px 22px;
     border-radius: var(--r-md);
+  }
+  /* Su telefono la topbar diventa verticale: scaffale, stato salvataggio e
+     poi i bottoni allineati a destra. Prima stavano su una riga sola e
+     traboccavano, tagliando "Elimina" e la × di chiusura. */
+  .modal .topbar {
+    align-items: flex-start;
+    row-gap: 10px;
+  }
+  .modal .topbar > div:first-child {
+    padding-top: 8px;
+  }
+  .modal .topbar .actions {
+    flex: 1 0 100%;
+  }
+  .modal .topbar .save-status {
+    flex: 1 1 100%;
+    text-align: right;
+    margin-right: 0;
+  }
+  .modal .topbar .actions .btn {
+    padding: 8px 14px;
   }
   .modal .book-title-input,
   .modal input[placeholder="Titolo del libro"] {
