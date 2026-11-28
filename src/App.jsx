@@ -49,6 +49,15 @@ function yearStats(books) {
   return Math.round(pages / days);
 }
 
+const OPEN_BOOK_KEY = "libri:libroAperto";
+function readOpenBook() {
+  try {
+    return sessionStorage.getItem(OPEN_BOOK_KEY);
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   // Pagina pubblica di condivisione: ?share=<id> mostra solo frasi/concetti
   // condivisi, senza caricare la libreria.
@@ -75,6 +84,11 @@ function Library() {
         const force = params.get("seed") === "force";
         const all = await fetchAllBooks({ force });
         setBooks(all);
+        // Se Android aveva tolto l'app dalla memoria mentre era aperto un
+        // libro, al rientro lo riapriamo invece di tornare alla home.
+        const openId = readOpenBook();
+        const open = openId && all.find((b) => b.id === openId);
+        if (open) setSelected(open);
         if (force) {
           params.delete("seed");
           const cleanUrl =
@@ -95,6 +109,21 @@ function Library() {
       }
     })();
   }, []);
+
+  // Ricorda il libro aperto per questa sessione (vedi sopra).
+  useEffect(() => {
+    try {
+      if (selected?.id) sessionStorage.setItem(OPEN_BOOK_KEY, selected.id);
+      else if (!loading) sessionStorage.removeItem(OPEN_BOOK_KEY);
+    } catch {}
+  }, [selected, loading]);
+
+  // Avvisa l'animazione di apertura (src/intro) che i libri sono pronti.
+  useEffect(() => {
+    if (loading) return;
+    window.__libriPronto = true;
+    window.dispatchEvent(new Event("libri:pronto"));
+  }, [loading]);
 
   const filteredBooks = useMemo(() => {
     const q = query.trim().toLowerCase();

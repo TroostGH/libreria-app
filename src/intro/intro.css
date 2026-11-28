@@ -1,0 +1,11 @@
+/* Animazione di apertura (vedi intro.js) */
+#intro{position:fixed;inset:0;z-index:9999;overflow:hidden;background:#120a05;cursor:pointer;touch-action:manipulation}
+#intro-room,#intro-stage{position:absolute;inset:0;width:100%;height:100%}
+#intro-room{will-change:transform,filter}
+#intro-stage{will-change:transform,opacity}
+#intro-wall{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.intro-leaves{position:absolute;inset:0;perspective:1100px}
+.intro-leaf{position:absolute;display:block;backface-visibility:hidden;will-change:transform}
+#intro-l{transform-origin:0 50%}#intro-r{transform-origin:100% 50%}
+#intro-bloom{position:absolute;border-radius:50% 50% 0 0/42.857% 42.857% 0 0;background:radial-gradient(ellipse at 50% 58%,rgba(255,200,125,.95),rgba(255,150,70,.45) 45%,rgba(255,120,40,0) 78%);mix-blend-mode:screen;opacity:0}
+#intro-hint{position:absolute;left:0;right:0;bottom:max(22px,env(safe-area-inset-bottom));text-align:center;font:13px/1.4 system-ui,sans-serif;color:#e9d6b8;opacity:0;pointer-events:none}
