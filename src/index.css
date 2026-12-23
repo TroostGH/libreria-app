@@ -699,50 +699,41 @@ body {
   color: var(--danger);
 }
 
+/* Titolo e autore: stesso riquadro degli altri campi, ma più grandi e con
+   un bordo più marcato perché sono i dati principali della scheda. */
+.modal .book-field {
+  margin-bottom: 14px;
+}
+.modal .book-field:has(.book-author-input) {
+  margin-bottom: 20px;
+}
+.modal .book-field label {
+  color: var(--primary);
+  font-weight: 600;
+}
+.modal .book-title-input,
+.modal .book-author-input {
+  width: 100%;
+  border-color: rgba(224, 179, 105, 0.45);
+}
 .modal .book-title-input {
-  width: 100% !important;
-  border: none !important;
-  outline: none !important;
-  background: transparent !important;
-  font-size: 26px !important;
-  font-family: var(--font-display) !important;
-  font-weight: 600 !important;
-  color: var(--on-surface-strong) !important;
-  margin-bottom: 2px !important;
-  letter-spacing: -0.01em !important;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--on-surface-strong);
   /* Rendered as a <textarea> so long titles wrap onto multiple lines
      (an <input> would clip them on a single line). Auto-grows via JS. */
-  display: block !important;
-  resize: none !important;
-  overflow: hidden !important;
-  padding: 0 !important;
-  line-height: 1.2 !important;
-  min-height: 0 !important;
-  white-space: pre-wrap !important;
-  word-break: break-word !important;
-  overflow-wrap: anywhere !important;
+  display: block;
+  resize: none;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.modal input[placeholder="Titolo del libro"] {
-  width: 100% !important;
-  border: none !important;
-  outline: none !important;
-  background: transparent !important;
-  font-size: 26px !important;
-  font-family: var(--font-display) !important;
-  font-weight: 600 !important;
-  color: var(--on-surface-strong) !important;
-  margin-bottom: 2px !important;
-}
-.modal input[placeholder="Autore"] {
-  width: 100% !important;
-  border: none !important;
-  outline: none !important;
-  background: transparent !important;
-  font-size: 15px !important;
-  color: var(--on-surface-muted) !important;
-  font-family: inherit !important;
-  font-style: italic !important;
-  margin-bottom: 18px !important;
+.modal .book-author-input {
+  font-size: 18px;
+  font-weight: 500;
 }
 
 .fields-grid {
@@ -979,9 +970,8 @@ body {
   .modal .topbar .actions .btn {
     padding: 8px 14px;
   }
-  .modal .book-title-input,
-  .modal input[placeholder="Titolo del libro"] {
-    font-size: 22px !important;
+  .modal .book-title-input {
+    font-size: 22px;
   }
   .stats {
     grid-template-columns: repeat(2, 1fr);
