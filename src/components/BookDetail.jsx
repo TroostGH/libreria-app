@@ -86,7 +86,9 @@ export default function BookDetail({
     const el = titleRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    // scrollHeight non include i bordi: li aggiungo (box-sizing: border-box).
+    const borders = el.offsetHeight - el.clientHeight;
+    el.style.height = `${el.scrollHeight + borders}px`;
   }, [draft.title]);
 
   // Libreria bloccata sotto finché il libro è aperto.
@@ -318,19 +320,28 @@ export default function BookDetail({
           </div>
         </div>
 
-        <textarea
-          ref={titleRef}
-          className="book-title-input"
-          placeholder="Titolo del libro"
-          rows={1}
-          value={draft.title || ""}
-          onChange={(e) => update({ title: e.target.value })}
-        />
-        <input
-          placeholder="Autore"
-          value={draft.author || ""}
-          onChange={(e) => update({ author: e.target.value })}
-        />
+        <div className="field book-field">
+          <label htmlFor="book-title">Titolo</label>
+          <textarea
+            id="book-title"
+            ref={titleRef}
+            className="book-title-input"
+            placeholder="Titolo del libro"
+            rows={1}
+            value={draft.title || ""}
+            onChange={(e) => update({ title: e.target.value })}
+          />
+        </div>
+        <div className="field book-field">
+          <label htmlFor="book-author">Autore</label>
+          <input
+            id="book-author"
+            className="book-author-input"
+            placeholder="Autore"
+            value={draft.author || ""}
+            onChange={(e) => update({ author: e.target.value })}
+          />
+        </div>
 
         <div className="fields-grid">
           <div className="field">
