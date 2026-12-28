@@ -72,6 +72,9 @@ function Library() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [selected, setSelected] = useState(null); // book being viewed/edited
+  // true se il libro è stato aperto con un clic sullo scaffale: in quel caso
+  // la scheda si apre con l'animazione della copertina.
+  const [fromShelf, setFromShelf] = useState(false);
   const [collapsed, setCollapsed] = useState({}); // { [yearOrZero]: true }
   const [query, setQuery] = useState("");
 
@@ -88,7 +91,10 @@ function Library() {
         // libro, al rientro lo riapriamo invece di tornare alla home.
         const openId = readOpenBook();
         const open = openId && all.find((b) => b.id === openId);
-        if (open) setSelected(open);
+        if (open) {
+          setFromShelf(false);
+          setSelected(open);
+        }
         if (force) {
           params.delete("seed");
           const cleanUrl =
@@ -181,9 +187,15 @@ function Library() {
     setSelected(null);
   }
 
+  function openFromShelf(book) {
+    setFromShelf(true);
+    setSelected(book);
+  }
+
   function handleAdd(year) {
     const b = emptyBook(year);
     if (year === 0) b.status = "toread";
+    setFromShelf(false);
     setSelected(b);
   }
 
@@ -337,7 +349,7 @@ function Library() {
             label="Da leggere"
             sublabel={sublabelFor(0, grouped.get(0) || [])}
             books={(grouped.get(0) || []).slice().sort(shelfSort)}
-            onPick={setSelected}
+            onPick={openFromShelf}
             onAdd={query ? undefined : () => handleAdd(0)}
             collapsed={!!collapsed[0]}
             onToggleCollapse={() => toggleShelf(0)}
@@ -351,7 +363,7 @@ function Library() {
             label={`${y}`}
             sublabel={sublabelFor(y, grouped.get(y) || [])}
             books={(grouped.get(y) || []).slice().sort(shelfSort)}
-            onPick={setSelected}
+            onPick={openFromShelf}
             collapsed={!!collapsed[y]}
             onToggleCollapse={() => toggleShelf(y)}
           />
@@ -366,7 +378,9 @@ function Library() {
 
       {selected && (
         <BookDetail
+          key={selected.id || "nuovo"}
           book={selected}
+          animateFromShelf={fromShelf}
           onClose={() => setSelected(null)}
           onSave={handleSave}
           onDelete={handleDelete}

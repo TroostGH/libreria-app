@@ -1143,3 +1143,102 @@ body {
 .share-empty {
   color: var(--on-surface-muted);
 }
+
+/* =====================  Animazione apertura/chiusura libro  ===================== */
+/* Copia della card che fa da "copertina" e si apre/chiude sopra la scheda
+   (vedi src/lib/bookFlip.js). */
+.book-flip-wrap {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.book-flip-wrap > .books-row {
+  display: block;
+  position: relative;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+}
+.book-flip-wrap > .books-row > .book {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transition: none;
+  will-change: transform, opacity;
+}
+/* Interno della copertina: si vede quando la copertina supera i 90°. */
+.book-flip-wrap .flip-inside {
+  visibility: hidden;
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  transform: rotateY(180deg);
+  background:
+    linear-gradient(270deg, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0) 22%),
+    linear-gradient(160deg, #efe5cf, #d9cba9);
+  box-shadow: var(--elev-3);
+}
+.book-flip-wrap .flip-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: translateZ(0.1px);
+}
+.book-flip-wrap.closing .flip-shade,
+.book-flip-wrap.closing .flip-inside {
+  display: none;
+}
+
+/* =====================  Scheda libro a pieno schermo  ===================== */
+/* La scheda occupa tutto lo schermo: niente bordi, niente libreria visibile
+   dietro. La barra in alto (con la X) resta sempre visibile scorrendo. */
+.modal-backdrop {
+  display: block;
+  padding: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.modal {
+  width: 100%;
+  max-width: none;
+  min-height: 100%;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0 max(28px, calc((100% - 764px) / 2))
+    calc(28px + env(safe-area-inset-bottom));
+}
+.modal .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--surface-2);
+  padding-top: calc(16px + env(safe-area-inset-top));
+}
+@media (max-width: 640px) {
+  .modal {
+    padding: 0 16px calc(22px + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .modal .topbar {
+    padding-top: calc(12px + env(safe-area-inset-top));
+  }
+}
+/* Mentre un libro è aperto la libreria sotto è bloccata (vedi BookDetail). */
+body.libro-aperto {
+  position: fixed;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+}

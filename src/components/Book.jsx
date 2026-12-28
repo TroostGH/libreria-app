@@ -56,6 +56,7 @@ export default function Book({ book, onClick }) {
       className={cls.join(" ")}
       style={{ background: color }}
       onClick={onClick}
+      data-book-id={book.id || undefined}
       title={`${book.title}${book.author ? " — " + book.author : ""}`}
     >
       <div className="book-top">

@@ -1,4 +1,16 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Book from "./Book.jsx";
+import {
+  reduceMotion,
+  findCard,
+  cardRect,
+  animateOpen,
+  animateClose,
+  animateFadeIn,
+  animateFadeOut,
+  lockPageScroll,
+  unlockPageScroll,
+} from "../lib/bookFlip.js";
 import StarRating from "./StarRating.jsx";
 import { deriveStatusAndYear, deriveYearOnly } from "../lib/books.js";
 import { createShare, shareUrl } from "../lib/share.js";
@@ -10,8 +22,26 @@ const STATUSES = [
   { v: "abandoned", l: "Abbandonato" },
 ];
 
-export default function BookDetail({ book, onClose, onSave, onDelete }) {
+export default function BookDetail({
+  book,
+  animateFromShelf = false,
+  onClose,
+  onSave,
+  onDelete,
+}) {
   const [draft, setDraft] = useState(book);
+
+  // ── Animazione apertura/chiusura (copertina che si apre) ──────────────────
+  const backdropRef = useRef(null);
+  const modalRef = useRef(null);
+  const flipWrapRef = useRef(null);
+  const openAnimsRef = useRef([]);
+  const closingRef = useRef(false);
+  // Posizione della card sullo scaffale: dove sta la copertina animata.
+  const [coverRect, setCoverRect] = useState(() =>
+    animateFromShelf && !reduceMotion() ? cardRect(findCard(book.id)) : null
+  );
+  const [closing, setClosing] = useState(null); // null | "flip" | "fade"
   const [newQuote, setNewQuote] = useState("");
   const [newConcept, setNewConcept] = useState("");
   const [newNozione, setNewNozione] = useState("");
@@ -52,12 +82,78 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
 
   // Auto-grow the title field so long titles wrap onto multiple lines
   // instead of being clipped on a single line.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = titleRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
   }, [draft.title]);
+
+  // Libreria bloccata sotto finché il libro è aperto.
+  useLayoutEffect(() => {
+    lockPageScroll();
+    return () => unlockPageScroll();
+  }, []);
+
+  // Apertura: parte prima che il browser disegni, così non c'è nessuno "scatto".
+  useLayoutEffect(() => {
+    const backdrop = backdropRef.current;
+    const modal = modalRef.current;
+    if (!backdrop || !modal || reduceMotion()) return;
+    const wrap = flipWrapRef.current;
+    let anims;
+    if (coverRect && wrap) {
+      anims = animateOpen({ backdrop, modal, wrap, card: coverRect });
+      Promise.all(anims.map((a) => a.finished))
+        .then(() => {
+          modal.style.transformOrigin = "";
+          if (!closingRef.current) setCoverRect(null);
+        })
+        .catch(() => {});
+    } else {
+      anims = animateFadeIn({ backdrop, modal });
+    }
+    openAnimsRef.current = anims;
+    return () => anims.forEach((a) => a.cancel());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Chiusura: la scheda si stringe sulla card e la copertina si richiude.
+  useLayoutEffect(() => {
+    if (!closing) return;
+    const backdrop = backdropRef.current;
+    const modal = modalRef.current;
+    const wrap = flipWrapRef.current;
+    let done;
+    if (closing === "flip" && wrap && coverRect) {
+      done = animateClose({ backdrop, modal, wrap, card: coverRect });
+    } else {
+      done = animateFadeOut({ backdrop, modal });
+    }
+    done.catch(() => {}).then(() => onClose());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closing]);
+
+  function startCloseAnimation() {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    // Ferma l'apertura se si chiude mentre è ancora in corso.
+    openAnimsRef.current.forEach((a) => a.cancel());
+    openAnimsRef.current = [];
+    // Sblocca prima la libreria, così la card torna nella sua posizione reale.
+    unlockPageScroll();
+    if (reduceMotion()) {
+      onClose();
+      return;
+    }
+    const card = cardRect(findCard(draftRef.current.id));
+    if (card) {
+      setCoverRect(card);
+      setClosing("flip");
+    } else {
+      setClosing("fade");
+    }
+  }
 
   // ── Auto-save ──────────────────────────────────────────────────────────
   // Every change to the book persists automatically (debounced 600ms), so
@@ -92,6 +188,7 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
   // Close the modal, flushing any pending change immediately and committing
   // text still sitting in the "Aggiungi…" fields so nothing typed is lost.
   function requestClose() {
+    if (closingRef.current) return;
     if (timerRef.current) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
@@ -109,7 +206,7 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
     commit("nozioni", pendingRef.current.newNozione);
     if (changed) onSave(next);
     dirtyRef.current = false;
-    onClose();
+    startCloseAnimation();
   }
   requestCloseRef.current = requestClose;
 
@@ -180,8 +277,9 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
   }
 
   return (
-    <div className="modal-backdrop" onClick={requestClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <>
+    <div className="modal-backdrop" ref={backdropRef} onClick={requestClose}>
+      <div className="modal" ref={modalRef} onClick={(e) => e.stopPropagation()}>
         <div className="topbar">
           <div>{draft.year ? `SCAFFALE ${draft.year}` : "DA LEGGERE"}</div>
           <div className="actions">
@@ -442,6 +540,28 @@ export default function BookDetail({ book, onClose, onSave, onDelete }) {
         </div>
       </div>
     </div>
+    {coverRect && (
+      <div
+        className={"book-flip-wrap" + (closing ? " closing" : "")}
+        ref={flipWrapRef}
+        aria-hidden="true"
+        style={{
+          left: coverRect.left,
+          top: coverRect.top,
+          width: coverRect.width,
+          height: coverRect.height,
+          // apertura: prospettiva più marcata; chiusura: invariata
+          perspective: `${Math.round(coverRect.width * (closing ? 3.5 : 2.4))}px`,
+        }}
+      >
+        <div className="books-row flip-leaf">
+          <Book book={draft} />
+          <div className="flip-shade" />
+          <div className="flip-inside" />
+        </div>
+      </div>
+    )}
+    </>
   );
 }
 
